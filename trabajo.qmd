@@ -30,9 +30,9 @@ Desde la crisis financiera de 2008 la deuda pública se ha convertido en una de 
 Este trabajo analiza la deuda pública europea a partir de cuatro preguntas:
 
 1. ¿Cuánta deuda tienen los países europeos y cómo ha evolucionado desde la crisis de 2008?
-2. ¿De qué está compuesta la deuda de estos países (plazos, instrumentos y quién la emite)?
+2. ¿De qué está compuesta la deuda de estos países (plazos y instrumentos)?
 3. ¿Qué porcentaje de la renta nacional se va en pagar los intereses de la deuda?
-4. ¿Puede un país crecer acompañado de déficit?
+4. ¿Puede crecer el PIB de un país acompañado deel crecimiento de la deuda?
 
 
 ## Datos
@@ -51,6 +51,8 @@ library(gt)
 library(gtExtras)
 library(eurostat)
 library(countrycode)
+library(plotly)
+library(patchwork)
 
 ```
 
@@ -78,6 +80,21 @@ get_eurostat_geospatial(resolution = "20", nuts_level = "0", year = 2024) %>%
 giscoR::gisco_get_countries(resolution = "20")%>%
   select(geometry) %>%
   write_rds("./datos/paises_fondo.rds")
+
+get_eurostat("gov_10a_main", time_format = "num") |>
+  filter(unit == "PC_GDP", sector == "S13", na_item == "D41PAY") |>
+  filter(str_length(geo) == 2 | geo == "EU27_2020") |>
+  mutate(pais = label_eurostat(geo, dic = "geo")) |>
+  select(geo, pais, year = TIME_PERIOD, intereses_pib = values) |>
+  write_csv("./datos/eurostat_intereses.csv")
+
+get_eurostat("gov_10q_ggdebt") %>%
+  filter(str_length(geo) == 2 | geo %in% c("EU27_2020", "EA20")) %>%
+  label_eurostat(code = "geo") %>%
+  filter(sector == "General government", unit == "Million euro") %>%
+  select(geo = geo_code, pais = geo, sector, unit, na_item,
+         fecha = TIME_PERIOD, valor = values) %>%
+  write_csv("./datos/eurostat_deuda_composicion.csv")
 ```
 
 
@@ -301,6 +318,122 @@ No todos los países siguen el mismo camino. Irlanda multiplicó su deuda con el
 - Ha crecido a saltos: la crisis de 2008 y el COVID la dispararon.
 - Las diferencias entre países son enormes: van del 24,1 % de Estonia al 146,1 % de Grecia.
 :::
+
+## ¿De qué está compuesta la deuda de estos países?
+
+En el apartado anterior se observa cuánta deuda tiene cada país, y aunque sea importante saberlo, es necesario estudiar también de qué forma se ha obtenido esta deuda. No es lo mismo una deuda a base de préstamos, como la de Grecia (69,8 % en préstamos), que una deuda como la de Dinamarca (90 % en bonos). Asimismo, también importa el plazo de esta deuda, ya que la deuda a corto plazo hay que renovarla antes, con los tipos de interés que haya en ese momento.
+
+Primero  filtraremos los datos
+
+```{r}
+#- Cargar los datos guardados de Eurostat
+deuda_comp <- read_csv("./datos/eurostat_deuda_composicion.csv")
+
+#- Último trimestre con datos (2.º de 2026)
+ult <- max(deuda_comp$fecha)
+
+#- Filtrar el último trimestre y los tres instrumentos de la deuda
+instr <- deuda_comp %>%
+  filter(fecha == ult,
+         na_item %in% c("Debt securities", "Loans", "Currency and deposits"))
+
+#- solo países: quitamos los agregados (UE y zona euro)
+instr_paises <- instr %>% filter(str_length(geo) == 2)
+
+#- qué parte de la deuda de cada país es cada instrumento
+instr_pct <- instr_paises %>%
+  group_by(geo) %>%
+  mutate(total = sum(valor),
+         pct = valor / total) %>%
+  ungroup() %>%
+  filter(!is.na(pct))    #- quitamos Noruega, que no tiene todos los datos
+```
+
+### ¿Con qué instrumentos se financian los países?
+
+```{r}
+#- Sacar el % de préstamos de cada país, para ordenar barras
+df_orden <- instr_pct %>%
+  filter(na_item == "Loans") %>%
+  select(geo, pct_prestamos = pct)
+
+df_graf1 <- instr_pct %>%
+  left_join(df_orden, by = "geo") %>%
+  mutate(pais = fct_reorder(pais, pct_prestamos),
+         tipo = case_when(na_item == "Loans" ~ "Préstamos",
+                          na_item == "Debt securities" ~ "Bonos",
+                          na_item == "Currency and deposits" ~ "Efectivo y depósitos"),
+         porcentaje = round(100 * pct, 1),
+         tipo = fct_relevel(tipo, "Efectivo y depósitos", "Bonos", "Préstamos"))
+
+#- gráfico 1: composición de la deuda por instrumento
+p_instr <- df_graf1 %>%
+  ggplot(aes(x = porcentaje, y = pais, fill = tipo)) +
+  geom_col() +
+  scale_x_continuous(labels = scales::label_percent(scale = 1)) +
+  scale_fill_manual(values = c("Préstamos" = "darkorange",
+                               "Bonos" = "darkblue",
+                               "Efectivo y depósitos" = "grey")) +
+  labs(title = "Casi toda la deuda pública europea son bonos",
+       subtitle = "Países ordenados por el peso de los préstamos, 2.º trimestre de 2026",
+       x = "% de la deuda pública", y = NULL, fill = NULL,
+       caption = "Fuente: Eurostat (gov_10q_ggdebt)")
+
+#- gráfico 1 interactivo
+ggplotly(p_instr) %>%
+  config(displayModeBar = FALSE)
+```
+
+En este gráfico se observa la composición de la deuda de los países europeos, donde mayoritariamente la deuda está formada por bonos. Aun así, hay excepciones, como Grecia, donde el 69,8% de la deuda está formada por préstamos. Seguidas van Chipre, Estonia y Suecia (38,7 %, 37,2 % y 33,7 % respectivamente). Además, destacan casos como el de Portugal donde un 17,9% de su deuda está formada por efectivo y depósitos, seguido de Irlanda con un 12,2%.
+
+En el caso de España se observa que el 89,2% de su deuda está formada por bonos, siguiendo lo habitual de los países europeos, por lo que no destaca.
+
+El gráfico enseña el 2º trimestre de 2026 según Eurostat.
+
+### ¿A qué plazo están sus bonos?
+
+```{r}
+#- bonos a corto y largo plazo, solo países de la UE, último trimestre
+plazo <- deuda_comp %>%
+  filter(fecha == ult,
+         na_item %in% c("Short-term debt securities", "Long-term debt securities"),
+         geo %in% eurostat::eu_countries$code)
+
+#- qué parte de los bonos de cada país es a corto plazo
+plazo_pct <- plazo %>%
+  group_by(geo) %>%
+  mutate(total = sum(valor),
+         pct = valor / total) %>%
+  ungroup() %>%
+  filter(!is.na(pct),
+         na_item == "Short-term debt securities")
+
+#- gráfico 2
+plazo_pct %>%
+  ggplot(aes(x = pct, y = fct_reorder(pais, pct))) +
+  geom_col(aes(fill = geo == "ES"), show.legend = FALSE) +
+  scale_x_continuous(labels = scales::label_percent()) +
+  scale_fill_manual(values = c("TRUE" = "darkorange", "FALSE" = "darkblue")) +
+  labs(title = "Qué parte de los bonos vence en menos de un año",
+       subtitle = "Bonos a corto plazo sobre el total de bonos, 2.º trimestre de 2026",
+       x = "% de los bonos", y = NULL,
+       caption = "Fuente: Eurostat (gov_10q_ggdebt)")
+```
+
+En este segundo gráfico se observa a qué plazo son los bonos de estos países, donde claramente casi todos los bonos se emiten a largo plazo, es decir, a más de un año, pues en ningún país los bonos a corto plazo pasan del 20%.
+
+Destaca Suecia, el país más dependiente de bonos a corto plazo con un 18,2 %, seguido de Estonia con un 17,5%. España, como en el anterior gráfico, se encuentra en la media con un 5,3%. Por último se observa que 5 países (Bulgaria, Lituania, Luxemburgo, Letonia y Eslovaquia) no tienen ningún bono a corto plazo en este trimestre.
+
+::: {.callout-note}
+## En resumen
+
+Se observa que, generalmente, la deuda de los países europeos está formada por bonos a largo plazo. Cabe destacar excepciones como Suecia y Estonia, ya que en los dos casos, además de tener muchos préstamos, son los países con más bonos a corto plazo. También destaca la deuda de Grecia, pues casi el 70 % se compone de préstamos.
+
+Con los datos de Eurostat no se puede saber quién tiene esta deuda, si los inversores de ese mismo país o extranjeros. Esto se debe a que no tiene casi datos de este bloque.
+
+Con más tiempo sería interesante observar cómo ha cambiado la composición de la deuda desde 2008.
+:::
+
 
 ## ¿Qué porcentaje de la renta se va en pagar los intereses de la deuda?
 

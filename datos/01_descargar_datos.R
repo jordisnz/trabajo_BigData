@@ -24,3 +24,11 @@ get_eurostat("gov_10a_main", time_format = "num") |>
   mutate(pais = label_eurostat(geo, dic = "geo")) |>
   select(geo, pais, year = TIME_PERIOD, intereses_pib = values) |>
   write_csv("./datos/eurostat_intereses.csv")
+
+get_eurostat("gov_10q_ggdebt") %>%
+  filter(str_length(geo) == 2 | geo %in% c("EU27_2020", "EA20")) %>%
+  label_eurostat(code = "geo") %>%
+  filter(sector == "General government", unit == "Million euro") %>%
+  select(geo = geo_code, pais = geo, sector, unit, na_item,
+         fecha = TIME_PERIOD, valor = values) %>%
+  write_csv("./datos/eurostat_deuda_composicion.csv")

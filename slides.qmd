@@ -24,7 +24,7 @@ execute:
 1. ¿Cuánta deuda tienen los países europeos y cómo ha evolucionado desde la crisis de 2008?
 2. ¿De qué está compuesta la deuda de estos países?
 3. ¿Qué parte de la renta nacional se va en pagar intereses?
-4. ¿Puede un país crecer acompañado de déficit?
+4. ¿Puede crecer el PIB de un país acompañado deel crecimiento de la deuda?
 
 ## ¿Cuánta deuda tienen los países europeos? {background-color="#7A1F2B" .portada}
 
@@ -38,6 +38,7 @@ library(gt)
 library(gtExtras)
 library(eurostat)
 library(countrycode)
+library(plotly)
 
 df_euro <- read_csv("./datos/eurostat_deuda.csv")
 geometrias_europa <- read_rds("./datos/geometrias_europa.rds")
@@ -227,6 +228,111 @@ gr_evol
 tabla_deuda
 ```
 
+## ¿De qué está compuesta la deuda de estos países? {background-color="#7A1F2B" .portada}
+
+```{r}
+#| echo: false
+#- Cargar y preparar los datos (no se ve en las slides)
+deuda_comp <- read_csv("./datos/eurostat_deuda_composicion.csv")
+
+ult <- max(deuda_comp$fecha)
+
+instr_pct <- deuda_comp %>%
+  filter(fecha == ult,
+         na_item %in% c("Debt securities", "Loans", "Currency and deposits"),
+         str_length(geo) == 2) %>%
+  group_by(geo) %>%
+  mutate(total = sum(valor),
+         pct = valor / total) %>%
+  ungroup() %>%
+  filter(!is.na(pct))
+
+df_orden <- instr_pct %>%
+  filter(na_item == "Loans") %>%
+  select(geo, pct_prestamos = pct)
+
+df_graf1 <- instr_pct %>%
+  left_join(df_orden, by = "geo") %>%
+  mutate(pais = fct_reorder(pais, pct_prestamos),
+         tipo = case_when(na_item == "Loans" ~ "Préstamos",
+                          na_item == "Debt securities" ~ "Bonos",
+                          na_item == "Currency and deposits" ~ "Efectivo y depósitos"),
+         porcentaje = round(100 * pct, 1),
+         tipo = fct_relevel(tipo, "Efectivo y depósitos", "Bonos", "Préstamos"))
+
+plazo_pct <- deuda_comp %>%
+  filter(fecha == ult,
+         na_item %in% c("Short-term debt securities", "Long-term debt securities"),
+         geo %in% eurostat::eu_countries$code) %>%
+  group_by(geo) %>%
+  mutate(total = sum(valor),
+         pct = valor / total) %>%
+  ungroup() %>%
+  filter(!is.na(pct),
+         na_item == "Short-term debt securities")
+```
+
+## Casi toda la deuda son bonos
+
+```{r}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 6
+p_instr <- df_graf1 %>%
+  ggplot(aes(x = porcentaje, y = pais, fill = tipo)) +
+  geom_col() +
+  scale_x_continuous(labels = scales::label_percent(scale = 1)) +
+  scale_fill_manual(values = c("Préstamos" = "darkorange",
+                               "Bonos" = "darkblue",
+                               "Efectivo y depósitos" = "grey")) +
+  labs(x = "% de la deuda pública", y = NULL, fill = NULL,
+       caption = "Fuente: Eurostat (gov_10q_ggdebt), 2.º trimestre de 2026")
+
+ggplotly(p_instr) %>%
+  config(displayModeBar = FALSE)
+```
+
+## Casi toda la deuda son bonos
+
+::: {.incremental}
+- En casi todos los países europeos, la mayor parte de la deuda está formada por bonos
+- Excepción clara: Grecia, con un 69,8 % de su deuda en préstamos
+- Le siguen Chipre (38,7 %), Estonia (37,2 %) y Suecia (33,7 %)
+- Portugal (17,9 %) e Irlanda (12,2 %) destacan por su deuda en efectivo y depósitos
+- España sigue lo habitual: el 89,2 % de su deuda son bonos
+:::
+
+## Casi todo, a largo plazo
+
+```{r}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 6
+plazo_pct %>%
+  ggplot(aes(x = pct, y = fct_reorder(pais, pct))) +
+  geom_col(aes(fill = geo == "ES"), show.legend = FALSE) +
+  scale_x_continuous(labels = scales::label_percent()) +
+  scale_fill_manual(values = c("TRUE" = "darkorange", "FALSE" = "darkblue")) +
+  labs(x = "% de los bonos que vence en menos de un año", y = NULL,
+       caption = "Fuente: Eurostat (gov_10q_ggdebt), 2.º trimestre de 2026")
+```
+
+## Casi todo, a largo plazo
+
+::: {.incremental}
+- En ningún país los bonos a corto plazo (menos de un año) pasan del 20 %
+- Los más dependientes del corto plazo: Suecia (18,2 %) y Estonia (17,5 %)
+- España, en la media, con un 5,3 %
+- Bulgaria, Lituania, Luxemburgo, Letonia y Eslovaquia no tienen ningún bono a corto plazo
+:::
+
+## En resumen
+
+::: {.incremental}
+- La deuda europea está formada sobre todo por bonos a largo plazo
+- Suecia y Estonia destacan en los dos casos: muchos préstamos y más bonos a corto plazo
+- Grecia, la gran excepción: casi el 70 % de su deuda son préstamos
+:::
 
 ## ¿Qué porcentaje de su renta (PIB) dedica cada país europeo a pagar los intereses de su deuda? ¿Cómo ha evolucionado desde la crisis de 2008? {background-color="#7A1F2B" .portada}
 
