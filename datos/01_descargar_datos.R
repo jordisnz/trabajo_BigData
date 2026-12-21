@@ -32,3 +32,10 @@ get_eurostat("gov_10q_ggdebt") %>%
   select(geo = geo_code, pais = geo, sector, unit, na_item,
          fecha = TIME_PERIOD, valor = values) %>%
   write_csv("./datos/eurostat_deuda_composicion.csv")
+
+
+get_eurostat("nama_10_gdp") %>%
+  write_csv("./datos/eurostat_pib.csv")
+
+get_eurostat("gov_10dd_edpt1")  %>%
+  write_csv("./datos/eurostat_deudaent.csv")

@@ -18,4 +18,4 @@ Los autores del trabajo somos Jordi Sanz (sanzgar8@alumni.uv.es), Alejandro Gim�
 
 El título del trabajo es "Evolución y Análisis de la Deuda Pública Europea"
 
-En el trabajo relizamos un análisis temporal de la deuda pública de los paises europeos relacionando dicha variable con la renta y el crecimiento económico.
+En el trabajo relizamos un análisis temporal de la deuda pública de los paises europeos analizando su composición y relacionando dicha variable con la renta y el crecimiento económico.

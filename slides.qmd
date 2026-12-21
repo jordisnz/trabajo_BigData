@@ -39,6 +39,7 @@ library(gtExtras)
 library(eurostat)
 library(countrycode)
 library(plotly)
+library(patchwork)
 
 df_euro <- read_csv("./datos/eurostat_deuda.csv")
 geometrias_europa <- read_rds("./datos/geometrias_europa.rds")
@@ -433,3 +434,81 @@ df_int_evol %>%
 :::
 
 
+## ¿Puede crecer el PIB de un país acompañado del crecimiento de la deuda? {background-color="#7A1F2B" .portada}
+
+
+```{r}
+#| include: false
+
+df_pib <- read_csv("./datos/eurostat_pib.csv") #Defino un df con los datos del PIB
+df_deuda <- read_csv("./datos/eurostat_deudaent.csv")   #Defino un df con los datos de la deuda
+
+#1. Me quedo solo con los países, para después filtrar y quitar los agregados. 
+paises_ue <- c("EL", "BE","ES", "FR", "IT")
+
+#2. Me quedo con los datos que quiero para que me salga la variación porcentual respecto al año anterior
+pib_real <- df_pib |> filter(na_item == "B1GQ", unit == "CLV_PCH_PRE") |>
+  filter(geo %in% paises_ue)|> 
+  select(geo, TIME_PERIOD, values) |> 
+  rename(year = TIME_PERIOD, pais = geo) |> 
+  filter( year >=  as.Date("1996-01-01")) #Hago esto porque year es una variable Date (muestra la fecha), no es un número
+pib_real |> count(pais)
+
+
+#3. #Me quedo con los datos que quiero para medir la deuda
+df_deuda_b <- df_deuda|> 
+  filter(na_item == "GD", #Para medir la deuda
+         sector == "S13", #Para tener en cuenta todo el sector público.
+         unit == "PC_GDP") |> #Para expresarla deuda en relación con el tamaño de la economía.
+  filter(geo %in% paises_ue) |> 
+  select(geo, TIME_PERIOD, values) |> 
+  rename(year = TIME_PERIOD, pais = geo)
+
+```
+
+## Centro el análisis en España, Italia y Grecia 
+
+```{r}
+#4. Creo el gráfico de la evolución del pib
+p1<- ggplot(pib_real, aes(year, values, color = pais)) +
+  geom_line(linewidth = 1.5) +
+  theme_minimal() +
+  labs(title = "Evolución del PIB",
+       subtitle = "Países europeos",
+       x = "Año",
+       y= "Crecimiento en %",
+       color = "Países",
+       caption = "Fuente: Eurostat") +
+  scale_color_viridis_d(option = "turbo")
+
+
+#5. Creo el gráfico de la evolución de la deuda pb
+p2<- ggplot(df_deuda_b, aes(year, values, color = pais)) +
+  geom_line(linewidth = 1.5) +
+  theme_minimal() +
+  labs(title = "Evolución de la Deuda PB",
+       subtitle = "Países europeos",
+       x = "Año",
+       y= "Deuda PB en % del PIB",
+       color = "Países",
+       caption = "Fuente: Eurostat")+
+  scale_color_viridis_d(option = "turbo")
+
+#| fig-width: 14
+#| fig-height: 10
+#| out-width: 100%
+#| fig-align: center
+
+p1/p2
+
+```
+
+Como vemos en los gráficos la respuesta a la pregunta planteada: *¿Puede crecer el PIB de un país acompañado del crecimiento de la deuda?*
+
+Es que **SÍ!**
+
+Tanto España como Italia y Grecia, muestran que un país puede crecer económicamente mientras aumenta su deuda pública en relación con el PIB. Pero es importante es que el crecimiento económico sea suficiente para mantener la deuda bajo control.
+
+## ¡Gracias por vuestra atención! {background-color="#7A1F2B" .portada}
+
+Jordi Sanz · Alejandro Giménez · Álvaro Fernández · Joan Gironés

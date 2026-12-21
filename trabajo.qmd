@@ -1,8 +1,8 @@
 ---
-title: "Evolución y Análisis Deuda Pública Europea"   #- CAMBIALO !!!
+title: "Evolución y Análisis Deuda Pública Europea"   
 description: |
   Análisis temporal de la deuda pública de los paises europeos relacionando dicha variable con la renta y el crecimiento económico
-author:                                       #- CAMBIALO !!! vuestros nombres (individual: solo el tuyo)
+author:                                       
   - name: Jordi Sanz Garcia
     affiliation: Universitat de València
   - name: Alejandro Giménez Llopis
@@ -21,7 +21,7 @@ toc-location: left                            #- el índice a la izquierda {left
 
 ## Resumen
 
-
+Este trabajo analiza la deuda pública de los países europeos con datos de Eurostat, a partir de cuatro preguntas: cuánta deuda tienen y cómo ha evolucionado, de qué está compuesta, cuánto cuesta pagar sus intereses y si es compatible con el crecimiento económico. Los resultados muestran que la deuda europea ha crecido a saltos, impulsada por la crisis de 2008 y el COVID, y que se concentra en el sur y el oeste de Europa, con Grecia, Italia, Francia, Bélgica y España por encima del 100 % del PIB. La mayor parte de esa deuda está formada por bonos a largo plazo, lo que reduce el riesgo de tener que refinanciarla de golpe. Aun así, la subida de tipos desde 2022 ha vuelto a encarecer los intereses. Por último, el trabajo muestra que un país puede crecer y aumentar su deuda al mismo tiempo, porque lo que importa es la relación positiva entre ambos.
 
 ## Introducción
 
@@ -32,7 +32,7 @@ Este trabajo analiza la deuda pública europea a partir de cuatro preguntas:
 1. ¿Cuánta deuda tienen los países europeos y cómo ha evolucionado desde la crisis de 2008?
 2. ¿De qué está compuesta la deuda de estos países (plazos y instrumentos)?
 3. ¿Qué porcentaje de la renta nacional se va en pagar los intereses de la deuda?
-4. ¿Puede crecer el PIB de un país acompañado deel crecimiento de la deuda?
+4. ¿Puede crecer el PIB de un país acompañado del crecimiento de la deuda?
 
 
 ## Datos
@@ -95,6 +95,13 @@ get_eurostat("gov_10q_ggdebt") %>%
   select(geo = geo_code, pais = geo, sector, unit, na_item,
          fecha = TIME_PERIOD, valor = values) %>%
   write_csv("./datos/eurostat_deuda_composicion.csv")
+
+get_eurostat("nama_10_gdp") %>%
+  write_csv("./datos/eurostat_pib.csv")
+
+get_eurostat("gov_10dd_edpt1")  %>%
+  write_csv("./datos/eurostat_deudaent.csv")
+
 ```
 
 
@@ -528,12 +535,108 @@ España pasó del 1,6 % en 2008 al 3,6 % en 2013. Después bajaron gracias a
 los tipos de interés bajos del BCE, aunque la deuda siguió subiendo. Desde 2022, con la subida de tipos para frenar la
 inflación, vuelven a crecer: en la UE pasan del 1,4 % en 2021 al 1,9 % en 2025.
 
+## ¿Puede crecer el PIB de un país acompañado del crecimiento de la deuda?
+
+```{r}
+
+df_pib <- read_csv("./datos/eurostat_pib.csv") #Defino un df con los datos del PIB
+df_deuda <- read_csv("./datos/eurostat_deudaent.csv")   #Defino un df con los datos de la deuda
+
+#1. Me quedo solo con los países, para después filtrar y quitar los agregados.
+paises_ue <- c("EL", "BE","ES", "FR", "IT")
+
+
+```
+
+::: {.callout-note}
+Hay que tener en cuenta que solo he seleccionado **los 5 países europeos que el año pasado tenían más deuda pública (en % del PIB).**
+:::
+
+```{r}
+#2. Me quedo con los datos que quiero para que me salga la variación porcentual respecto al año anterior
+pib_real <- df_pib |> filter(na_item == "B1GQ", unit == "CLV_PCH_PRE") |>
+  filter(geo %in% paises_ue)|> 
+  select(geo, TIME_PERIOD, values) |> 
+  rename(year = TIME_PERIOD, pais = geo) |> 
+  filter( year >=  as.Date("1996-01-01")) 
+
+
+#3. #Me quedo con los datos que quiero para medir la deuda
+df_deuda_b <- df_deuda|> 
+  filter(na_item == "GD", #Para medir la deuda
+         sector == "S13", #Para tener en cuenta todo el sector público.
+         unit == "PC_GDP") |> #Para expresarla deuda en relación con el tamaño de la economía.
+  filter(geo %in% paises_ue) |> 
+  select(geo, TIME_PERIOD, values) |> 
+  rename(year = TIME_PERIOD, pais = geo)
+
+
+#4. Creo el gráfico de la evolución del pib
+p1<- ggplot(pib_real, aes(year, values, color = pais)) +
+  geom_line(linewidth = 1.2) +
+  geom_point() +
+  theme_minimal() +
+  labs(title = "Evolución del PIB",
+       subtitle = "Países europeos",
+       x = "Año",
+       y= "Crecimiento en %",
+       color = "Países",
+       caption = "Fuente: Eurostat") +
+  scale_color_viridis_d(option = "turbo")
+
+
+#5. Creo el gráfico de la evolución de la deuda pb
+p2<- ggplot(df_deuda_b, aes(year, values, color = pais)) +
+  geom_line(linewidth = 1.2) +
+  geom_point() +
+  theme_minimal() +
+  labs(title = "Evolución de la Deuda PB",
+       subtitle = "Países europeos",
+       x = "Año",
+       y= "Deuda PB en % del PIB",
+       color = "Países",
+       caption = "Fuente: Eurostat")+
+  scale_color_viridis_d(option = "turbo")
+
+p1/p2
+
+```
+
+
+Me voy a centrar especialmente en tres países por no hacerlo largo: **España, Italia y Grecia**.
+
+Como vemos en los gráficos la respuesta a la pregunta planteada: *¿Puede crecer el PIB de un país acompañado del crecimiento de la deuda?*
+
+Es que **SÍ!**
+
+Los gráficos muestran que hay periodos en los que un país crece económicamente y, a la vez, su deuda pública aumenta.
+
+**¿Por qué puede pasar?** La deuda que he medido está expresada en porcentaje del PIB, es decir, es una fracción: lo que se debe dividido entre lo que produce la economía. Esa fracción depende de dos cosas que pueden moverse en direcciones distintas:
+
+*1) Si el Estado se endeuda más, la deuda sube.*
+
+*2) Si la economía crece, el PIB sube y eso hace bajar la fracción.*
+
+Por eso un país puede crecer y aumentar su deuda en euros al mismo tiempo. Lo que pasa con la deuda en % del PIB depende de qué efecto sea más grande.
 
 ## Conclusiones
 
+El análisis de la deuda pública europea permite extraer varias conclusiones:
 
+- La deuda es alta y está concentrada: en 2025, r n_lim de los r n_paises países superan el límite de Maastricht. La UE está en el r ue_2025 % del PIB, y los más endeudados son los países del sur y el oeste.
+- Ha crecido a saltos: la crisis de 2008 y el COVID la dispararon, y la mayoría de países no ha vuelto a los niveles de antes.
+- Su composición es bastante segura: casi toda son bonos a largo plazo. La gran excepción es Grecia, con casi un 70 % en préstamos.
+- Cada vez cuesta más: con la subida de tipos desde 2022, los intereses vuelven a crecer.
+- Deuda y crecimiento son compatibles: un país puede endeudarse y crecer a la vez. Que el peso de la deuda baje depende de que la economía crezca más rápido que la deuda.
+
+En definitiva, la deuda es uno de los grandes retos de Europa, sobre todo para el sur, y reducirla dependerá de que estas economías crezcan más deprisa que su deuda.
 
 ## Bibliografía
+
+- Eurostat (2026). *Government deficit/surplus, debt and associated data* (gov_10dd_edpt1). [Enlace](https://ec.europa.eu/eurostat/databrowser/view/gov_10dd_edpt1/default/table)
+- Eurostat (2026). *Government revenue, expenditure and main aggregates* (gov_10a_main). [Enlace](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table)
+- Eurostat (2026). *Quarterly government debt* (gov_10q_ggdebt). [Enlace](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table)
+- Eurostat (2026). *GDP and main components* (nama_10_gdp). [Enlace](https://ec.europa.eu/eurostat/databrowser/view/nama_10_gdp/default/table)
 
 <!-- las referencias se escriben a mano: en el texto, (Autor, año), y aquí el listado, por orden alfabético -->
 
