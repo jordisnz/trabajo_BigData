@@ -623,7 +623,7 @@ Por eso un país puede crecer y aumentar su deuda en euros al mismo tiempo. Lo q
 
 El análisis de la deuda pública europea permite extraer varias conclusiones:
 
-- La deuda es alta y está concentrada: en 2025, r n_lim de los r n_paises países superan el límite de Maastricht. La UE está en el r ue_2025 % del PIB, y los más endeudados son los países del sur y el oeste.
+- La deuda es alta y está concentrada: en 2025,  `r n_lim` de los `r n_paises` países superan el límite de Maastricht. La UE está en el `r ue_2025` % del PIB, y los más endeudados son los países del sur y el oeste.
 - Ha crecido a saltos: la crisis de 2008 y el COVID la dispararon, y la mayoría de países no ha vuelto a los niveles de antes.
 - Su composición es bastante segura: casi toda son bonos a largo plazo. La gran excepción es Grecia, con casi un 70 % en préstamos.
 - Cada vez cuesta más: con la subida de tipos desde 2022, los intereses vuelven a crecer.
